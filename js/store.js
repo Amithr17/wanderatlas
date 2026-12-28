@@ -16,109 +16,202 @@ window.WanderAtlas = window.WanderAtlas || {};
     );
   }
 
-  // Returns curated guide if available, else generates a smart, tailored guide for ANY of the 195+ countries or custom city!
+  function findSubregion(countryCode, customCity) {
+    const subs = window.WanderAtlas.SUBREGIONS?.[countryCode];
+    if (!subs || !customCity) return null;
+    const q = String(customCity).trim().toLowerCase();
+    if (!q) return null;
+    return subs.find((s) =>
+      s.name.toLowerCase() === q ||
+      q.includes(s.name.toLowerCase()) ||
+      s.name.toLowerCase().includes(q) ||
+      s.hubCity.toLowerCase().includes(q) ||
+      (s.highlights || []).some((h) => q.includes(h.toLowerCase()) || h.toLowerCase().includes(q))
+    ) || null;
+  }
+
+  function isDefaultCity(curated, customCity) {
+    if (!customCity || !curated?.cityDefault) return true;
+    const q = customCity.trim().toLowerCase();
+    const def = curated.cityDefault.trim().toLowerCase();
+    return q === def || def.includes(q);
+  }
+
+  // Returns state/region guide if matched, custom-tailored state/city guide if user picked another state, or curated country guide!
   function getGuide(countryCode, customCity) {
     const country = findCountry(countryCode);
     const curated = window.WanderAtlas.GUIDES[country.code];
-    if (curated) {
+    const sub = findSubregion(country.code, customCity);
+
+    // 1. Exact or matching curated State / Province / Region guide!
+    if (sub) {
+      const base = curated || {};
+      const stateAccomms = (base.accommodations || []).map((a) => ({
+        ...a,
+        neighborhood: `${sub.hubCity.split(',')[0].trim()} · ${a.type}`
+      }));
+      const defaultAccomms = stateAccomms.length ? stateAccomms : [
+        { name: `Heritage / Luxury Resort in ${sub.name}`, type: 'Luxury Hotel', neighborhood: sub.hubCity, priceUSD: Math.round(country.dailyBudgetUSD * 2.2), rating: 4.9, amenities: ['Breakfast', 'Scenic Views', 'Pool'], note: `Top-rated stay in ${sub.name}.` },
+        { name: `Boutique Stay in ${sub.hubCity.split(',')[0].trim()}`, type: 'Boutique Hotel', neighborhood: 'Central District', priceUSD: Math.round(country.dailyBudgetUSD * 1.15), rating: 4.7, amenities: ['Free Wi-Fi', 'Breakfast', 'Central'], note: 'Warm local character close to top highlights.' },
+        { name: `Comfort Mid-Range Hotel`, type: 'Mid-Range', neighborhood: sub.hubCity.split(',')[0].trim(), priceUSD: Math.round(country.dailyBudgetUSD * 0.75), rating: 4.5, amenities: ['AC', 'Free Wi-Fi', 'Central'], note: 'Great base for exploring the region.' },
+        { name: `Traveler Hostel / Homestay`, type: 'Budget / Hostel', neighborhood: sub.hubCity.split(',')[0].trim(), priceUSD: Math.round(Math.max(12, country.dailyBudgetUSD * 0.28)), rating: 4.6, amenities: ['Free Wi-Fi', 'Social Lounge', 'Local Tips'], note: 'Affordable & welcoming for solo travelers or groups.' }
+      ];
+      return {
+        country: { ...country, airport: sub.airport || country.airport, bestTime: sub.bestTime || country.bestTime },
+        isCurated: true,
+        isSubregion: true,
+        subregionName: sub.name,
+        displayCity: customCity || sub.hubCity,
+        cityDefault: sub.hubCity,
+        tagline: sub.tagline,
+        transitCard: base.transitCard || `Use ${country.rideApp} and local transit cards around ${sub.name}.`,
+        tipping: base.tipping || '5–10% at sit-down restaurants if no service charge is included.',
+        plug: base.plug || 'Check plug adapter before flying (universal adapter recommended!)',
+        emergency: base.emergency || 'Save local emergency numbers offline before landing.',
+        driveSide: base.driveSide || 'Verify local rules before renting a car',
+        waterSafe: base.waterSafe !== undefined ? base.waterSafe : (country.region === 'Europe' || country.region === 'Oceania'),
+        airportTransfers: sub.airportTransfers || base.airportTransfers || [],
+        localTransport: sub.localTransport || base.localTransport || [`Rideshare / Taxi: ${country.rideApp}`],
+        dishes: [...(sub.dishes || []), ...(base.dishes || []).slice(0, 2)],
+        accommodations: defaultAccomms,
+        thingsToDo: sub.thingsToDo || [],
+        sampleDays: sub.sampleDays || []
+      };
+    }
+
+    // 2. Curated country default (when user didn't request a different state/city)
+    if (curated && isDefaultCity(curated, customCity)) {
       return { ...curated, country, isCurated: true, displayCity: customCity || curated.cityDefault };
     }
 
+    // 3. Tailored generator for ANY OTHER state, province, district, or city inside ANY country (even curated ones!)
     const city = customCity || country.capital;
     const regionTemplates = window.WanderAtlas.REGION_FOOD_TEMPLATES[country.region] || window.WanderAtlas.REGION_FOOD_TEMPLATES.Asia;
     const b = country.dailyBudgetUSD;
-    const highlights = country.highlights || [`${city} Historic Center`, 'Central Market', 'Scenic Viewpoint'];
+    const highlights = (customCity && curated)
+      ? [`${city} Historic Landmarks`, `${city} Scenic Nature & Parks`, `${city} Old Markets & Crafts`]
+      : (country.highlights || [`${city} Historic Center`, 'Central Market', 'Scenic Viewpoint']);
 
     const signatureDishes = country.dishPreview.split(/,|&/).map((s) => s.trim()).filter(Boolean);
-    const dishes = signatureDishes.map((dName, idx) => ({
-      name: dName,
-      local: `${country.name} Classic`,
-      emoji: regionTemplates[idx % regionTemplates.length].emoji,
-      category: idx === 0 ? 'Main Course' : idx === 1 ? 'Street Food' : 'Local Specialty',
-      spice: country.region === 'Asia' || country.region === 'Africa' ? 'Medium' : 'Mild',
-      dietary: ['Local Favorite'],
-      priceUSD: Math.max(3, Math.round(b * (idx === 0 ? 0.14 : 0.08))),
-      desc: `Signature traditional dish widely loved across ${city} and ${country.name}. Ask locals for their favorite family-run spot to experience authentic flavors.`,
-      ingredients: `Seasonal local produce, traditional ${country.region} herbs & spices`,
-      where: `Historic old-town eateries & central markets in ${city}`,
-      tip: `Pair with local tea, coffee, or fresh juice. Note local currency is ${country.currency}.`
-    }));
-
-    // Fill with 2 regional complementary items
-    regionTemplates.slice(2, 4).forEach((t) => {
-      dishes.push({
-        ...t,
-        desc: `Beloved ${country.region.toLowerCase()} style ${t.category.toLowerCase()} commonly enjoyed across ${city}.`,
-        ingredients: 'Traditional local ingredients & regional preparation',
-        where: `Neighborhood bakeries, tea stalls, and evening markets in ${city}`,
-        tip: 'Check busy local stalls for the freshest turnover.'
-      });
-    });
+    const dishes = (customCity && curated)
+      ? [
+          {
+            name: `Signature Local Specialty of ${city}`,
+            local: `${city} Traditional Dish`,
+            emoji: '🍛',
+            category: 'Main Course',
+            spice: country.region === 'Asia' ? 'Medium' : 'Mild',
+            dietary: ['Local Favorite'],
+            priceUSD: Math.max(3, Math.round(b * 0.14)),
+            desc: `Ask local families or top-rated neighborhood kitchens in ${city} for their iconic regional dish — every state in ${country.name} has its own beloved flavor profile!`,
+            ingredients: `Seasonal local produce, spices & traditional ${city} cooking style`,
+            where: `Historic old-town eateries & bustling markets in ${city}`,
+            tip: `Click "Live Weather & Photo" or check TripAdvisor / Google Maps for top-rated local dishes in ${city}.`
+          },
+          {
+            name: `${city} Street Food & Evening Snacks`,
+            local: 'Local Street Eats',
+            emoji: '🥟',
+            category: 'Street Food',
+            spice: 'Medium',
+            dietary: ['Customizable'],
+            priceUSD: Math.max(2, Math.round(b * 0.08)),
+            desc: `Explore evening food streets, tea stalls, and bustling bazaars unique to ${city}.`,
+            ingredients: 'Freshly prepared regional snacks & chutneys/sauces',
+            where: `Central bazaar or night market in ${city}`,
+            tip: 'Pick the busiest high-turnover stall for the freshest plates!'
+          },
+          ...(curated.dishes || []).slice(0, 2)
+        ]
+      : [
+          ...signatureDishes.map((dName, idx) => ({
+            name: dName,
+            local: `${country.name} Classic`,
+            emoji: regionTemplates[idx % regionTemplates.length].emoji,
+            category: idx === 0 ? 'Main Course' : idx === 1 ? 'Street Food' : 'Local Specialty',
+            spice: country.region === 'Asia' || country.region === 'Africa' ? 'Medium' : 'Mild',
+            dietary: ['Local Favorite'],
+            priceUSD: Math.max(3, Math.round(b * (idx === 0 ? 0.14 : 0.08))),
+            desc: `Signature traditional dish widely loved across ${city} and ${country.name}. Ask locals for their favorite family-run spot to experience authentic flavors.`,
+            ingredients: `Seasonal local produce, traditional ${country.region} herbs & spices`,
+            where: `Historic old-town eateries & central markets in ${city}`,
+            tip: `Pair with local tea, coffee, or fresh juice. Note local currency is ${country.currency}.`
+          })),
+          ...regionTemplates.slice(2, 4).map((t) => ({
+            ...t,
+            desc: `Beloved ${country.region.toLowerCase()} style ${t.category.toLowerCase()} commonly enjoyed across ${city}.`,
+            ingredients: 'Traditional local ingredients & regional preparation',
+            where: `Neighborhood bakeries, tea stalls, and evening markets in ${city}`,
+            tip: 'Check busy local stalls for the freshest turnover.'
+          }))
+        ];
 
     const accommodations = [
-      { name: `Premier Heritage Hotel in ${city}`, type: 'Luxury Hotel', neighborhood: 'City Center', priceUSD: Math.round(b * 2.1), rating: 4.8, amenities: ['Free Wi-Fi', 'Breakfast', 'Concierge'], note: `Top-rated comfort near ${highlights[0]}.` },
+      { name: `Heritage / Luxury Stay in ${city}`, type: 'Luxury Hotel', neighborhood: `${city} Center`, priceUSD: Math.round(b * 2.1), rating: 4.8, amenities: ['Free Wi-Fi', 'Breakfast', 'Concierge'], note: `Top-rated comfort near major sights in ${city}.` },
       { name: `${city} Boutique Guesthouse`, type: 'Boutique Hotel', neighborhood: 'Historic Quarter', priceUSD: Math.round(b * 1.15), rating: 4.6, amenities: ['Free Wi-Fi', 'Central', 'Breakfast'], note: 'Warm local character & easy walking access.' },
-      { name: `Central Comfort Hotel`, type: 'Mid-Range', neighborhood: 'Transit Hub / Downtown', priceUSD: Math.round(b * 0.78), rating: 4.4, amenities: ['Free Wi-Fi', 'AC', 'Airport Shuttle'], note: 'Smart balance of comfort, safety, and transit convenience.' },
-      { name: `Traveler Hostel / Homestay`, type: 'Budget / Hostel', neighborhood: 'Backpacker District', priceUSD: Math.round(Math.max(12, b * 0.28)), rating: 4.5, amenities: ['Free Wi-Fi', 'Shared Kitchen', 'Social Lounge'], note: 'Great value for solo explorers and social groups.' }
+      { name: `Central Comfort Hotel (${city})`, type: 'Mid-Range', neighborhood: 'Transit Hub / Downtown', priceUSD: Math.round(b * 0.78), rating: 4.4, amenities: ['Free Wi-Fi', 'AC', 'Airport Shuttle'], note: 'Smart balance of comfort, safety, and transit convenience.' },
+      { name: `Traveler Hostel / Homestay in ${city}`, type: 'Budget / Hostel', neighborhood: 'Backpacker District', priceUSD: Math.round(Math.max(12, b * 0.28)), rating: 4.5, amenities: ['Free Wi-Fi', 'Shared Kitchen', 'Social Lounge'], note: 'Great value for solo explorers and social groups.' }
     ];
 
     const thingsToDo = [
       ...highlights.map((h, i) => ({
         title: `Explore ${h}`,
-        cat: i === 0 ? 'Iconic Sights' : i === 1 ? 'Culture & Museums' : 'Outdoor & Adventure',
+        cat: i === 0 ? 'Iconic Sights' : i === 1 ? 'Outdoor & Adventure' : 'Culture & Museums',
         duration: '2.5 hrs',
         priceUSD: i === 0 ? Math.round(b * 0.12) : Math.round(b * 0.08),
         time: i % 2 === 0 ? 'Morning' : 'Afternoon',
         tip: `Check opening hours locally; arriving early in ${city} usually means cooler weather and fewer crowds.`
       })),
-      { title: `${city} Central Market & Artisan Souvenirs`, cat: 'Shopping & Markets', duration: '2 hrs', priceUSD: 0, time: 'Afternoon', tip: 'Sample seasonal fruits and chat with local craftspeople.' },
-      { title: `Old-Town Sunset Viewpoint & Photo Walk`, cat: 'Hidden Gems', duration: '1.5 hrs', priceUSD: 0, time: 'Evening', tip: 'Golden hour gives the best atmosphere across historic neighborhoods.' },
-      { title: `Guided Regional Cuisine Tasting Tour`, cat: 'Culture & Museums', duration: '3 hrs', priceUSD: Math.round(b * 0.35), time: 'Evening', tip: `Fantastic way to discover ${signatureDishes[0] || 'local dishes'} safely.` },
-      { title: `Half-Day Nature / Heritage Excursion`, cat: 'Day Trips & Excursions', duration: '5 hrs', priceUSD: Math.round(b * 0.45), time: 'Morning', tip: 'Compare small-group tours on GetYourGuide or Viator.' }
+      { title: `${city} Central Market & Artisan Crafts`, cat: 'Shopping & Markets', duration: '2 hrs', priceUSD: 0, time: 'Afternoon', tip: 'Sample seasonal fruits and chat with local craftspeople.' },
+      { title: `${city} Sunset Viewpoint & Photo Walk`, cat: 'Hidden Gems', duration: '1.5 hrs', priceUSD: 0, time: 'Evening', tip: 'Golden hour gives the best atmosphere across scenic spots.' },
+      { title: `Regional Cuisine Tasting Tour in ${city}`, cat: 'Culture & Museums', duration: '3 hrs', priceUSD: Math.round(b * 0.35), time: 'Evening', tip: `Fantastic way to discover authentic specialties unique to ${city}.` },
+      { title: `Day Trip Around ${city}`, cat: 'Day Trips & Excursions', duration: '6 hrs', priceUSD: Math.round(b * 0.45), time: 'Morning', tip: 'Compare small-group day trips on GetYourGuide, Klook, or Viator.' }
     ];
 
+    const base = curated || {};
     return {
       country,
       isCurated: false,
+      isCustomState: Boolean(customCity && curated),
       displayCity: city,
       cityDefault: city,
-      tagline: `Explore ${highlights.slice(0, 3).join(', ')} — best visited ${country.bestTime}.`,
-      transitCard: `Use ${country.rideApp} and local transit cards around ${city}. Always verify official airport taxis.`,
-      tipping: 'Check whether a service charge is included; 5–10% or rounding up for great service is appreciated in most places.',
-      plug: 'Verify plug adapter before flying (universal adapter recommended!)',
-      emergency: 'Save your embassy & hotel address offline before landing.',
-      driveSide: 'Verify local rules before renting a car',
-      waterSafe: country.region === 'Europe' || country.region === 'Oceania',
+      tagline: `Tailored itinerary for ${city}, ${country.name} — explore local sights, markets, cuisine & transport.`,
+      transitCard: base.transitCard || `Use ${country.rideApp} and local transit cards around ${city}. Always verify official airport taxis.`,
+      tipping: base.tipping || 'Check whether a service charge is included; 5–10% or rounding up for great service is appreciated in most places.',
+      plug: base.plug || 'Verify plug adapter before flying (universal adapter recommended!)',
+      emergency: base.emergency || 'Save your embassy & hotel address offline before landing.',
+      driveSide: base.driveSide || 'Verify local rules before renting a car',
+      waterSafe: base.waterSafe !== undefined ? base.waterSafe : (country.region === 'Europe' || country.region === 'Oceania'),
       airportTransfers: [
-        { mode: `Official Airport Taxi / ${country.rideApp.split('/')[0].trim()}`, time: '30–50 min', costUSD: Math.round(Math.max(10, b * 0.25)), note: `Direct transfer from ${country.airport} into central ${city}.` },
-        { mode: 'Airport Shuttle Bus / Express Rail', time: '40–65 min', costUSD: Math.round(Math.max(3, b * 0.08)), note: 'Check Rome2Rio or Google Maps Transit for live schedules.' }
+        { mode: `Official Airport / Station Taxi / ${country.rideApp.split('/')[0].trim()}`, time: '30–50 min', costUSD: Math.round(Math.max(8, b * 0.22)), note: `Direct transfer into central ${city}.` },
+        { mode: 'Intercity Bus / Express Rail', time: '40–75 min', costUSD: Math.round(Math.max(3, b * 0.08)), note: `Check Rome2Rio or Google Maps Transit for routes to ${city}.` }
       ],
       localTransport: [
         `Rideshare / Taxi: ${country.rideApp}`,
         `Public buses & rail hubs centered around ${city}`,
         'Walkable central districts — download offline Google Maps!',
-        'Ask your accommodation for reliable private day-trip drivers'
+        `Ask your hotel/homestay in ${city} for trusted local day-trip drivers`
       ],
       dishes,
       accommodations,
       thingsToDo,
       sampleDays: [
         {
-          title: `Arrival & Highlights of ${city}`,
+          title: `Arrival & Iconic Highlights of ${city}`,
           items: [
-            { time: '09:30', title: `Check-in & Orientation Walk in ${city}`, cat: 'Iconic Sights', costUSD: 0, notes: 'Grab local currency, SIM/eSIM, and explore your neighborhood.' },
-            { time: '12:30', title: `Try ${signatureDishes[0] || 'Local Specialty'}`, cat: 'Food & Dining', costUSD: Math.round(b * 0.14), notes: `Must-try dish in ${country.name}.` },
-            { time: '15:00', title: `Visit ${highlights[0] || `${city} Old Town`}`, cat: 'Culture & Museums', costUSD: Math.round(b * 0.12), notes: 'Take your time discovering iconic landmarks.' },
-            { time: '19:00', title: 'Evening Market & Dinner', cat: 'Food & Dining', costUSD: Math.round(b * 0.18), notes: `Sample street snacks and unwind.` }
+            { time: '09:30', title: `Check-in & Orientation Walk in ${city}`, cat: 'Iconic Sights', costUSD: 0, notes: `Explore the central neighborhood and pick up local transit info.` },
+            { time: '12:30', title: `Try ${city}'s Signature Local Dish`, cat: 'Food & Dining', costUSD: Math.round(b * 0.14), notes: `Ask locals for the best traditional restaurant in ${city}.` },
+            { time: '15:00', title: `Visit Top Landmark in ${city}`, cat: 'Culture & Museums', costUSD: Math.round(b * 0.12), notes: 'Take your time exploring historic temples, forts, or museums.' },
+            { time: '19:00', title: `${city} Evening Market & Dinner`, cat: 'Food & Dining', costUSD: Math.round(b * 0.18), notes: `Sample local street snacks and unwind.` }
           ]
         },
         {
-          title: `Culture, Markets & Local Flavors`,
+          title: `Nature, Culture & Local Flavors of ${city}`,
           items: [
-            { time: '09:00', title: `Explore ${highlights[1] || `${city} Museum District`}`, cat: 'Culture & Museums', costUSD: Math.round(b * 0.1), notes: 'Discover art, history, and architecture.' },
-            { time: '13:00', title: `${signatureDishes[1] || 'Regional Lunch'} Stop`, cat: 'Food & Dining', costUSD: Math.round(b * 0.12), notes: 'Pick a lively spot packed with locals.' },
-            { time: '16:00', title: 'Central Bazaar & Artisan Crafts', cat: 'Shopping & Markets', costUSD: Math.round(b * 0.15), notes: 'Pick up spices, coffee, or handmade gifts.' },
-            { time: '18:30', title: 'Sunset Viewpoint & Farewell Toast', cat: 'Nightlife & Entertainment', costUSD: Math.round(b * 0.16), notes: 'Golden-hour memories!' }
+            { time: '09:00', title: `Morning Nature / Heritage Stop in ${city}`, cat: 'Outdoor & Adventure', costUSD: Math.round(b * 0.1), notes: 'Beat the midday sun with an early outing.' },
+            { time: '13:00', title: `Traditional Lunch in ${city}`, cat: 'Food & Dining', costUSD: Math.round(b * 0.12), notes: 'Pick a lively spot packed with locals.' },
+            { time: '16:00', title: `${city} Artisan Bazaar & Crafts`, cat: 'Shopping & Markets', costUSD: Math.round(b * 0.15), notes: 'Browse regional textiles, spices, coffee, or handmade gifts.' },
+            { time: '18:30', title: `Sunset Viewpoint & Farewell Meal`, cat: 'Nightlife & Entertainment', costUSD: Math.round(b * 0.16), notes: `Golden-hour views across ${city}!` }
           ]
         }
       ]
@@ -215,6 +308,7 @@ window.WanderAtlas = window.WanderAtlas || {};
       name: name || `${city || guide.displayCity} Adventure`,
       countryCode: country.code,
       city: city || guide.displayCity,
+      destAirport: guide.country.airport || country.airport,
       origin: origin || 'BLR',
       startDate: sDate,
       endDate,
@@ -445,6 +539,7 @@ window.WanderAtlas = window.WanderAtlas || {};
     notify,
     subscribe,
     findCountry,
+    findSubregion,
     getGuide,
     createTrip,
     generateDays,
