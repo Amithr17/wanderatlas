@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WanderAtlas — Global Trip Planner, Expenses, Cuisine &amp; Transport</title>
+  <meta name="description" content="Plan itineraries for every country on Earth, track trip expenses with splitting, explore stays and activities, discover famous local dishes, and launch flights &amp; transport via Skyscanner, Google Flights, Rome2Rio, and more." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <div class="app-shell">
+    <!-- Left Sidebar (Desktop) -->
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="brand-row">
+        <button class="brand" data-nav="explore" aria-label="WanderAtlas Home">
+          <svg class="brand-logo" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect width="36" height="36" rx="10" fill="url(#wa-grad)" />
+            <circle cx="18" cy="18" r="10.5" stroke="#fff" stroke-width="1.8" opacity="0.9" />
+            <ellipse cx="18" cy="18" rx="5" ry="10.5" stroke="#fff" stroke-width="1.5" opacity="0.85" />
+            <line x1="7.5" y1="18" x2="28.5" y2="18" stroke="#fff" stroke-width="1.5" opacity="0.85" />
+            <path d="M18 6l1.7 4.3L24 12l-4.3 1.7L18 18l-1.7-4.3L12 12l4.3-1.7L18 6z" fill="#FFD166" />
+            <defs>
+              <linearGradient id="wa-grad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#0E6B6B" />
+                <stop offset="1" stop-color="#178A7C" />
+              </linearGradient>
+            </defs>
+          </svg>
+          <span class="brand-text">
+            <strong>WanderAtlas</strong>
+            <small id="brandCountryCount">197 Destinations</small>
+          </span>
+        </button>
+        <button class="icon-btn sidebar-close" id="sidebarCloseBtn" aria-label="Close navigation menu">
+          <span data-icon="x"></span>
+        </button>
+      </div>
+
+      <!-- Active Trip Quick Switcher -->
+      <div class="trip-switcher-box" id="tripSwitcherBox"></div>
+
+      <nav class="nav-list" role="navigation" aria-label="Workspace sections">
+        <div class="nav-group-label">Discover</div>
+        <button class="nav-item active" data-nav="explore">
+          <span class="nav-icon" data-icon="globe"></span>
+          <span>Explore World</span>
+          <span class="nav-pill" id="navCountryCount">195</span>
+        </button>
+
+        <div class="nav-group-label">Active Trip</div>
+        <button class="nav-item" data-nav="itinerary">
+          <span class="nav-icon" data-icon="calendar"></span>
+          <span>Itinerary</span>
+          <span class="nav-pill" id="navDayCount">0d</span>
+        </button>
+        <button class="nav-item" data-nav="expenses">
+          <span class="nav-icon" data-icon="wallet"></span>
+          <span>Expenses</span>
+          <span class="nav-pill nav-pill-accent" id="navSpendBadge">$0</span>
+        </button>
+        <button class="nav-item" data-nav="stays">
+          <span class="nav-icon" data-icon="bed"></span>
+          <span>Accommodations</span>
+        </button>
+        <button class="nav-item" data-nav="things">
+          <span class="nav-icon" data-icon="compass"></span>
+          <span>Things to Do</span>
+        </button>
+        <button class="nav-item" data-nav="food">
+          <span class="nav-icon" data-icon="utensils"></span>
+          <span>Famous Dishes</span>
+        </button>
+        <button class="nav-item" data-nav="transport">
+          <span class="nav-icon" data-icon="plane"></span>
+          <span>Transport &amp; Apps</span>
+        </button>
+        <button class="nav-item" data-nav="checklist">
+          <span class="nav-icon" data-icon="checkSquare"></span>
+          <span>Checklist &amp; Tips</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-actions">
+          <button class="btn btn-secondary btn-sm btn-block" id="newTripBtn">
+            <span data-icon="plus"></span> New Trip
+          </button>
+          <div class="sidebar-mini-row">
+            <button class="icon-btn-labeled" id="manageTripsBtn" title="Manage saved trips">
+              <span data-icon="folder"></span> Trips
+            </button>
+            <button class="icon-btn-labeled" id="settingsBtn" title="Currency &amp; API settings">
+              <span data-icon="settings"></span> Settings
+            </button>
+            <button class="icon-btn" id="themeToggleBtn" aria-label="Toggle dark mode" title="Toggle theme">
+              <span data-icon="moon"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Main Area -->
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu">
+            <span data-icon="menu"></span>
+          </button>
+          <div class="topbar-title-wrap">
+            <h1 class="topbar-title" id="topbarTitle">Explore World</h1>
+            <p class="topbar-subtitle" id="topbarSubtitle">Browse 195 countries and build complete itineraries</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="currency-select-wrap" title="Display currency">
+            <label for="globalCurrencySelect" class="sr-only">Display currency</label>
+            <select id="globalCurrencySelect" class="compact-select" aria-label="Display currency"></select>
+          </div>
+          <button class="btn btn-ghost btn-sm hide-mobile" id="printTripBtn" title="Print or save itinerary as PDF">
+            <span data-icon="printer"></span> Print
+          </button>
+          <button class="btn btn-primary btn-sm" id="topbarNewTripBtn">
+            <span data-icon="plus"></span> <span class="hide-xs">Plan Trip</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="main-content" id="main-content" tabindex="-1">
+        <!-- Dynamic views injected here -->
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-bottom-nav" aria-label="Quick mobile navigation">
+    <button class="mbn-item active" data-nav="explore">
+      <span data-icon="globe"></span>
+      <span>Explore</span>
+    </button>
+    <button class="mbn-item" data-nav="itinerary">
+      <span data-icon="calendar"></span>
+      <span>Plan</span>
+    </button>
+    <button class="mbn-item" data-nav="expenses">
+      <span data-icon="wallet"></span>
+      <span>Budget</span>
+    </button>
+    <button class="mbn-item" data-nav="food">
+      <span data-icon="utensils"></span>
+      <span>Food</span>
+    </button>
+    <button class="mbn-item" data-nav="transport">
+      <span data-icon="plane"></span>
+      <span>Travel</span>
+    </button>
+  </nav>
+
+  <!-- Modal Container -->
+  <div class="modal-overlay" id="modalOverlay" hidden aria-hidden="true">
+    <div class="modal-dialog" id="modalDialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modalTitle">Modal</h2>
+        <button class="icon-btn" id="modalCloseBtn" aria-label="Close modal">
+          <span data-icon="x"></span>
+        </button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Scripts (ordered classic scripts so it works both via file:// and http://) -->
+  <script src="js/data-airports.js"></script>
+  <script src="js/data-countries.js"></script>
+  <script src="js/data-guides.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/ui-charts.js"></script>
+  <script src="js/ui-views.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
