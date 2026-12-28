@@ -153,8 +153,9 @@
           </select>
         </div>
         <div class="form-field">
-          <label for="ntCity">Specific City / Region (optional)</label>
-          <input id="ntCity" name="city" class="form-input" value="${esc(defaultCity)}" placeholder="e.g. Kyoto, Goa, Amalfi, Pokhara" />
+          <label for="ntCity">State / Province / City (pick or type any!)</label>
+          <input id="ntCity" name="city" list="ntStateList" class="form-input" value="${esc(defaultCity)}" placeholder="e.g. Karnataka, Kerala, Goa, California, Osaka" />
+          <datalist id="ntStateList">${(window.WanderAtlas.SUBREGIONS?.[defaultCountryCode] || []).map((s) => `<option value="${esc(s.name)}">${esc(s.hubCity)}</option>`).join('')}</datalist>
         </div>
         <div class="form-field">
           <label for="ntOrigin">Flying From (Airport Code)</label>
@@ -200,6 +201,15 @@
       </form>
     `);
 
+    const countrySel = document.getElementById('ntCountry');
+    const stateList = document.getElementById('ntStateList');
+    if (countrySel && stateList) {
+      countrySel.addEventListener('change', () => {
+        const subs = window.WanderAtlas.SUBREGIONS?.[countrySel.value] || [];
+        stateList.innerHTML = subs.map((s) => `<option value="${esc(s.name)}">${esc(s.hubCity)}</option>`).join('');
+      });
+    }
+
     document.getElementById('newTripForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -222,6 +232,64 @@
       closeModal();
       store.notify();
       showToast(`Created "${trip.name}" with ${trip.days.length}-day plan!`, 'success');
+    });
+  }
+
+  function openCustomStateModal() {
+    const trip = store.getActiveTrip();
+    const country = store.findCountry(trip.countryCode);
+    const subs = window.WanderAtlas.SUBREGIONS?.[trip.countryCode] || [];
+    openModal(`Generate Itinerary for Any State / City in ${country.name}`, `
+      <form id="customStateForm" class="form-grid">
+        <div class="form-field full">
+          <label for="csInput">State, Province, Region, or City</label>
+          <input id="csInput" name="city" list="csStateList" class="form-input" placeholder="e.g. ${country.code === 'IN' ? 'Karnataka, Kerala, Odisha, Sikkim, Punjab, Assam' : country.code === 'US' ? 'Texas, Oregon, Colorado, Alaska, New England' : 'Any state, region, or town'}" required />
+          <datalist id="csStateList">${subs.map((s) => `<option value="${esc(s.name)}">${esc(s.hubCity)}</option>`).join('')}</datalist>
+        </div>
+        <div class="form-field">
+          <label for="csDays">Number of Days</label>
+          <input id="csDays" name="numDays" type="number" min="1" max="21" class="form-input" value="${trip.numDays}" required />
+        </div>
+        <div class="form-field">
+          <label for="csAirport">Destination Airport IATA (optional)</label>
+          <input id="csAirport" name="airport" class="form-input" placeholder="Auto-detected or e.g. COK, GOI, BLR" />
+        </div>
+        <div class="form-field full">
+          <div class="callout" style="margin:4px 0 0">
+            ${icon('info', 16)}
+            <div>This will update your active trip destination to that exact state/city and generate a fresh day-by-day itinerary, stays, things to do, cuisine guide, and Skyscanner/Booking links for it.</div>
+          </div>
+        </div>
+        <div class="modal-footer form-field full">
+          <button type="button" class="btn btn-secondary" data-action="close-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">${icon('sparkle', 14)} Generate State Itinerary</button>
+        </div>
+      </form>
+    `);
+    document.getElementById('customStateForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const city = fd.get('city').trim();
+      const numDays = Math.max(1, Math.min(21, Number(fd.get('numDays')) || trip.numDays));
+      const matched = store.findSubregion(trip.countryCode, city);
+      const airportOverride = fd.get('airport').trim().toUpperCase();
+      trip.city = city;
+      trip.name = `${city} Explorer`;
+      trip.numDays = numDays;
+      trip.endDate = utils.addDays(trip.startDate, numDays - 1);
+      trip.destAirport = airportOverride || matched?.airport || country.airport;
+      trip.days = store.generateDays({
+        countryCode: trip.countryCode,
+        city,
+        numDays,
+        startDate: trip.startDate,
+        pace: trip.pace,
+        budgetStyle: trip.budgetStyle
+      });
+      store.state.activeDayFilter = 'all';
+      closeModal();
+      store.notify();
+      showToast(`Generated ${numDays}-day itinerary for ${city}!`, 'success');
     });
   }
 
@@ -668,6 +736,26 @@
     if (action === 'close-modal') closeModal();
     else if (action === 'open-new-trip') openNewTripModal('JP', actionEl.dataset.city || '');
     else if (action === 'quick-plan') openNewTripModal(actionEl.dataset.code, '');
+    else if (action === 'quick-plan-state') openNewTripModal(actionEl.dataset.code, actionEl.dataset.city || '');
+    else if (action === 'open-custom-state') openCustomStateModal();
+    else if (action === 'switch-subregion') {
+      const city = actionEl.dataset.city;
+      const airport = actionEl.dataset.airport;
+      trip.city = city;
+      trip.name = `${city} Explorer`;
+      trip.destAirport = airport || store.findCountry(trip.countryCode).airport;
+      trip.days = store.generateDays({
+        countryCode: trip.countryCode,
+        city,
+        numDays: trip.numDays,
+        startDate: trip.startDate,
+        pace: trip.pace,
+        budgetStyle: trip.budgetStyle
+      });
+      store.state.activeDayFilter = 'all';
+      store.notify();
+      showToast(`Switched to ${city} — fresh itinerary generated!`, 'success');
+    }
     else if (action === 'edit-trip') openEditTripModal();
     else if (action === 'show-all-countries') { store.state.filters.showAllCountries = true; renderApp(); }
     else if (action === 'open-add-activity') openActivityModal(Number(actionEl.dataset.day) || 0);
