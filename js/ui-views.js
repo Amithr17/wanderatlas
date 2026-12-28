@@ -87,6 +87,17 @@ window.WanderAtlas = window.WanderAtlas || {};
     });
 
     const q = (filters.countrySearch || '').trim().toLowerCase();
+    const matchedSubregions = [];
+    if (q) {
+      Object.entries(window.WanderAtlas.SUBREGIONS || {}).forEach(([cCode, subs]) => {
+        const parent = store.findCountry(cCode);
+        subs.forEach((s) => {
+          const hay = `${s.name} ${s.hubCity} ${s.highlights.join(' ')} ${s.dishes.map((d) => d.name).join(' ')} ${parent.name}`.toLowerCase();
+          if (hay.includes(q)) matchedSubregions.push({ country: parent, sub: s });
+        });
+      });
+    }
+
     let list = all.filter((c) => {
       if (filters.region !== 'All' && c.region !== filters.region) return false;
       if (filters.budgetTier !== 'All' && c.budgetTier !== filters.budgetTier) return false;
@@ -169,9 +180,34 @@ window.WanderAtlas = window.WanderAtlas || {};
         </div>
       </div>
 
-      <p class="text-muted text-sm mb-3">Showing <strong>${visible.length}</strong> of <strong>${list.length}</strong> matching countries</p>
+      <p class="text-muted text-sm mb-3">Showing <strong>${visible.length}</strong> of <strong>${list.length}</strong> matching countries${matchedSubregions.length ? ` · <strong>${matchedSubregions.length}</strong> matching state${matchedSubregions.length > 1 ? 's' : ''}/region${matchedSubregions.length > 1 ? 's' : ''}` : ''}</p>
 
-      ${list.length === 0 ? `
+      ${matchedSubregions.length ? `
+        <div class="mb-4">
+          <h3 class="section-title mb-2" style="font-size:17px">Matching States &amp; Regions</h3>
+          <div class="grid-auto">
+            ${matchedSubregions
+              .slice(0, 6)
+              .map(({ country, sub }) => `
+              <article class="card card-hover flex" style="flex-direction:column;height:100%">
+                <div class="flex justify-between items-start gap-2 mb-2">
+                  <span class="badge badge-accent">${esc(country.flag)} ${esc(country.name)} State/Region</span>
+                  <span class="badge badge-neutral">${esc(sub.airport)}</span>
+                </div>
+                <h4 style="margin:0 0 3px;font-size:16.5px">${esc(sub.name)}</h4>
+                <p class="text-xs text-muted mb-2">${esc(sub.hubCity)} · Best: ${esc(sub.bestTime)}</p>
+                <p class="text-xs text-secondary mb-3">${esc(sub.tagline)}</p>
+                <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px dashed var(--border)">
+                  <span class="text-xs text-muted">${esc(sub.dishes?.[0]?.name || '')}</span>
+                  <button class="btn btn-primary btn-xs" data-action="quick-plan-state" data-code="${esc(country.code)}" data-city="${esc(sub.name)}">${icon('plus', 12)} Plan ${esc(sub.name)}</button>
+                </div>
+              </article>`)
+              .join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      ${list.length === 0 && matchedSubregions.length === 0 ? `
         <div class="card empty-state">
           <div class="empty-state-icon">🗺️</div>
           <h3>No country matched "${esc(filters.countrySearch)}"</h3>
@@ -231,6 +267,8 @@ window.WanderAtlas = window.WanderAtlas || {};
     const guide = store.getGuide(trip.countryCode, trip.city);
     const totalActivities = trip.days.reduce((s, d) => s + d.items.length, 0);
     const estActCost = trip.days.reduce((s, d) => s + d.items.reduce((a, i) => a + (Number(i.costUSD) || 0), 0), 0);
+    const subregions = window.WanderAtlas.SUBREGIONS?.[trip.countryCode] || [];
+    const defaultCity = window.WanderAtlas.GUIDES[trip.countryCode]?.cityDefault || guide.country.capital;
 
     return `
       ${tripHeroHTML(
@@ -239,6 +277,25 @@ window.WanderAtlas = window.WanderAtlas || {};
         `Day-by-day plan for ${trip.city} (${guide.country.name}). Drag activities between days to reorganize effortlessly.`,
         `<button class="btn btn-sm hero-btn-outline" data-action="regenerate-itinerary">${icon('sparkle', 14)} Auto-Regenerate</button>`
       )}
+
+      <div class="card mb-4 no-print" style="padding:13px 16px">
+        <div class="flex justify-between items-center wrap gap-2 mb-2">
+          <div class="flex items-center gap-2">
+            <span class="fw-bold text-sm">${esc(guide.country.flag)} Explore States &amp; Regions of ${esc(guide.country.name)}</span>
+            ${guide.isSubregion ? `<span class="badge badge-accent">State Guide: ${esc(guide.subregionName)}</span>` : guide.isCustomState ? `<span class="badge badge-info">Custom: ${esc(trip.city)}</span>` : ''}
+          </div>
+          <button class="btn btn-primary btn-xs" data-action="open-custom-state">${icon('plus', 12)} Any Other State / City</button>
+        </div>
+        <div class="chips" style="margin-bottom:0">
+          ${subregions.length ? `<button class="chip ${(!guide.isSubregion && !guide.isCustomState) ? 'active' : ''}" data-action="switch-subregion" data-city="${esc(defaultCity)}" data-airport="${esc(guide.country.airport)}">${esc(defaultCity)}</button>` : ''}
+          ${subregions
+            .map(
+              (s) => `<button class="chip ${guide.subregionName === s.name ? 'active' : ''}" data-action="switch-subregion" data-city="${esc(s.name)}" data-airport="${esc(s.airport)}">${esc(s.name)}</button>`
+            )
+            .join('')}
+          ${!subregions.length ? `<span class="text-xs text-muted">Click <strong>"+ Any Other State / City"</strong> to generate a tailored itinerary for any state, province, or town in ${esc(guide.country.name)}!</span>` : ''}
+        </div>
+      </div>
 
       <div class="grid-4 mb-4">
         <div class="kpi-card">
